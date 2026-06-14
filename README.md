@@ -1,11 +1,13 @@
-# MCP Remote Control
+# MCP Roku Control
 
 
-![MCP Remote Control](cover_image.png)
+![MCP Roku Control](cover_image.png)
 
 A [Model Context Protocol (MCP)](https://modelcontextprotocol.io) server that enables AI assistants and agentic systems to control TVs on your local network.
 
 **Currently supports:** Roku TVs via the External Control Protocol (ECP).
+
+> **Based on [mcp-remote-control](https://github.com/AaronGoldsmith/mcp-remote-control) by [Aaron Goldsmith](https://github.com/AaronGoldsmith).** This fork adds auto-discovery of Roku TVs via SSDP (with HTTP subnet scan fallback), fixes a connection pool exhaustion bug in the subnet scanner, and includes WSL2 networking guidance.
 
 ## What is MCP?
 
