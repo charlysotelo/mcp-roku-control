@@ -42,7 +42,9 @@ jobs:
           path: dist/
       - uses: astral-sh/setup-uv@v6
       - name: Publish to TestPyPI (OIDC)
-        run: uv publish --publish-url https://test.pypi.org/legacy/ dist/*
+        # --check-url skips files that already exist, so main pushes that don't
+        # bump the version no longer fail this job.
+        run: uv publish --publish-url https://test.pypi.org/legacy/ --check-url https://test.pypi.org/simple/ dist/*
 
   publish-pypi:
     name: Publish to PyPI on tags
@@ -53,7 +55,7 @@ jobs:
       id-token: write
     environment:
       name: pypi
-      url: https://pypi.org/p/mcp-remote-control
+      url: https://pypi.org/p/mcp-roku-control
     steps:
       - uses: actions/checkout@v4
         with:

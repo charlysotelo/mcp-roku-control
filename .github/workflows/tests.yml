@@ -1,0 +1,25 @@
+name: Tests
+
+on:
+  push: {}
+  pull_request: {}
+  workflow_dispatch: {}
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.12", "3.13"]
+        # The server supports both MCP Python SDK majors (FastMCP and MCPServer).
+        mcp: ["mcp>=1.23.3,<2", "mcp>=2,<3"]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Run tests
+        run: uv run --isolated --with "${{ matrix.mcp }}" --with pytest pytest -q
