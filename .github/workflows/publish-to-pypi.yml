@@ -1,4 +1,4 @@
-name: Publish Python 🐍 distribution 📦 to PyPI and TestPyPI
+name: Publish Python 🐍 distribution 📦 to PyPI
 
 
 on:
@@ -24,27 +24,6 @@ jobs:
         with:
           name: python-package-distributions
           path: dist/
-
-  publish-testpypi:
-    name: Publish to TestPyPI on main pushes
-    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
-    needs: [build]
-    runs-on: ubuntu-latest
-    permissions:
-      id-token: write
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@v4
-        with:
-          name: python-package-distributions
-          path: dist/
-      - uses: astral-sh/setup-uv@v6
-      - name: Publish to TestPyPI (OIDC)
-        # --check-url skips files that already exist, so main pushes that don't
-        # bump the version no longer fail this job.
-        run: uv publish --publish-url https://test.pypi.org/legacy/ --check-url https://test.pypi.org/simple/ dist/*
 
   publish-pypi:
     name: Publish to PyPI on tags
