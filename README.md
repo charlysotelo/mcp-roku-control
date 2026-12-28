@@ -43,7 +43,14 @@ Before using this server, you need to enable external control on your Roku TV:
    ```bash
    export HOST_IP=192.168.1.100  # Replace with your TV's IP
    ```
-   If `HOST_IP` is not set, the server will automatically scan the local network for Roku TVs on startup using SSDP. You can also trigger discovery at any time with the `discover_tv()` tool.
+   If `HOST_IP` is not set, the server finds a Roku TV on the local network with SSDP the first time a tool needs one. If an auto-discovered TV later stops answering (for example because its DHCP address changed), the server runs discovery again and retries. You can also run discovery at any time with the `discover_tv()` tool, and pick between several TVs with `select_tv()`.
+
+### Environment variables
+
+| Variable | Default | Purpose |
+|----------|---------|---------|
+| `HOST_IP` | *(unset: auto-discover)* | IP address of the Roku to control |
+| `ROKU_TIMEOUT` | `5` | Seconds to wait for each ECP request |
 
 ### System Requirements
 
@@ -53,11 +60,13 @@ Before using this server, you need to enable external control on your Roku TV:
 
 ## Features
 
-- **Remote Control**: Simulate button presses (navigation, playback, volume, power)
-- **App Launching**: Launch apps by name (e.g., "Netflix", "YouTube")
-- **App Discovery**: List all available apps and their IDs
-- **Device Info**: Query device information
-- **Auto-Discovery**: Automatically find Roku TVs on the local network via SSDP — no static IP required
+- **Remote Control**: Press buttons (navigation, playback, volume, power, inputs), repeat a press, or send a sequence
+- **Typing**: Type text into search boxes and other text fields
+- **App Launching**: Launch installed apps by name, partial name or channel ID, with optional deep links
+- **App Discovery**: List the apps actually installed on the TV, and see which one is on screen
+- **Device Info**: Model, name, power state, software version and network
+- **Auto-Discovery**: Find Roku TVs on the local network via SSDP, with an HTTP scan fallback, and switch between several TVs
+- **SDK Compatibility**: Works with MCP Python SDK 1.x and 2.x
 
 
 ## Getting Started
@@ -107,7 +116,11 @@ After updating the config, restart Claude Desktop. You can then ask Claude to co
 
 ### Using with Claude Code
 
-Install the server using the MCP server manager in Claude Code. See the [Claude Code documentation](https://github.com/anthropics/claude-code) for details.
+```bash
+claude mcp add roku -e HOST_IP=192.168.1.100 -- uvx mcp-roku-control
+```
+
+Leave out `-e HOST_IP=...` to use auto-discovery.
 
 ### Using with Other MCP Clients
 
@@ -118,11 +131,11 @@ This server uses the standard MCP protocol over stdio. See the [MCP documentatio
 If you want to modify the server or contribute to development, clone the repository and install in editable mode:
 
 ```bash
-git clone https://github.com/AaronGoldsmith/mcp-remote-control.git
-cd mcp-remote-control
-pip install -e .
-# or with uv:
-uv pip install -e .
+git clone https://github.com/charlysotelo/mcp-roku-control.git
+cd mcp-roku-control
+uv sync            # or: pip install -e .
+uv run pytest      # run the tests (no TV needed)
+uv run mcp dev src/mcp_remote_control/server.py   # try the tools in the MCP Inspector
 ```
 
 To use your local development version with Claude Desktop, point to the cloned directory:
@@ -132,7 +145,7 @@ To use your local development version with Claude Desktop, point to the cloned d
   "mcpServers": {
     "tv-control": {
       "command": "uv",
-      "args": ["--directory", "/absolute/path/to/mcp-remote-control", "run", "mcp-roku-control"],
+      "args": ["--directory", "/absolute/path/to/mcp-roku-control", "run", "mcp-roku-control"],
       "env": {
         "HOST_IP": "192.168.1.100"
       }
@@ -141,62 +154,48 @@ To use your local development version with Claude Desktop, point to the cloned d
 }
 ```
 
-Replace `/absolute/path/to/mcp-remote-control` with the actual path to your cloned repository.
+Replace `/absolute/path/to/mcp-roku-control` with the actual path to your cloned repository.
 
 
 ## Available Tools
 
-### `press_key(key_name)`
-Simulates a button press on the TV remote.
-- **Navigation**: Home, Up, Down, Left, Right, Select, Back
-- **Playback**: Play, Pause, Rev (Rewind), Fwd (FastForward)
-- **Volume**: VolumeUp, VolumeDown, VolumeMute
-- **Power**: PowerOff, PowerOn
-- **Other**: Info, InstantReplay, Search
+### `press_key(key_name, repeat=1)`
+Presses a remote button, optionally several times (up to 50). Key names are case-insensitive and may contain spaces ("volume up").
+- **Navigation**: Home, Back, Up, Down, Left, Right, Select (or OK)
+- **Playback**: Play (toggles play/pause; Roku has no separate Pause key, so "Pause" is sent as Play), Rev, Fwd, InstantReplay
+- **Volume** *(Roku TVs)*: VolumeUp, VolumeDown, VolumeMute
+- **Power** *(Roku TVs)*: PowerOn, PowerOff
+- **Inputs** *(Roku TVs)*: InputTuner, InputHDMI1–4, InputAV1, ChannelUp, ChannelDown
+- **Other**: Info, Search, Backspace, Enter, FindRemote, `Lit_<char>` for one character
 
-### `launch_app(app_name)`
-Launches an app by name (case-insensitive). Examples:
-- `launch_app("Netflix")`
-- `launch_app("youtube")`
-- `launch_app("Disney+")`
+Unknown keys are rejected without sending anything to the TV.
+
+### `press_keys(keys, delay_seconds=0.3)`
+Presses a sequence of buttons in order, e.g. `["Down", "Down", "Select"]`. The whole sequence is checked before anything is pressed.
+
+### `type_text(text)`
+Types text into the focused text field, such as a search box.
+
+### `launch_app(app_name, content_id=None, media_type=None)`
+Launches an installed app by name, partial name or channel ID, matched against the TV's own app list. `content_id` and `media_type` deep-link into apps that support it. If the TV's app list can't be read, a built-in list of popular apps is used instead.
 
 ### `list_apps()`
-Lists all available apps with their names and Roku channel IDs.
+Lists the apps installed on the TV with their channel IDs, plus TV inputs.
 
-### `get_device_info()`
-Retrieves device information as XML.
+### `get_active_app()`
+Shows which app is on screen, or that the TV is on the home screen.
+
+### `get_device_info(raw_xml=False)`
+Summarizes the TV's model, name, power mode, software version and network. Pass `raw_xml=True` for Roku's full device-info XML.
 
 ### `power_on()`
-Powers on the TV.
+Turns the TV on.
 
 ### `discover_tv()`
-Scans the local network for Roku TVs via SSDP and updates the active TV to the first device found. Useful when `HOST_IP` is not set or when the TV's IP address has changed.
+Scans the local network for Roku devices and lists them with their names and models. The TV in use stays selected if it's found again; otherwise the first one found becomes active.
 
-## Supported Apps
-
-The following apps are supported and can be launched by name using `launch_app()`. App names are case-insensitive and some apps have multiple accepted names (e.g., "Prime Video" or "Amazon Prime Video").
-
-| App Name | Channel ID | Alternative Names |
-|----------|------------|-------------------|
-| Netflix | 12 | - |
-| YouTube | 837 | - |
-| Amazon Prime Video | 13 | Prime Video |
-| Hulu | 2285 | - |
-| Disney+ | 291097 | Disney Plus |
-| HBO Max | 61322 | - |
-| Apple TV+ | 551012 | Apple TV |
-| Peacock | 593099 | - |
-| Paramount Plus | 31440 | Paramount+ |
-| ESPN | 34376 | - |
-| Tubi | 41468 | - |
-| Sling TV | 46041 | - |
-| STARZ | 65067 | - |
-| CBS | 619667 | - |
-| CNN | 65978 | - |
-| Pluto TV | 74519 | - |
-| SHOWTIME | 8838 | - |
-
-Use `list_apps()` to see the complete list programmatically.
+### `select_tv(ip_address)`
+Sends all further commands to the Roku at that address.
 
 ## Example Usage
 
@@ -210,10 +209,13 @@ User: "Show me what apps are available"
 Assistant: *uses list_apps() to display all installed apps*
 
 User: "Navigate down 3 times and select"
-Assistant: *uses press_key("Down") three times, then press_key("Select")*
+Assistant: *uses press_keys(["Down", "Down", "Down", "Select"])*
 
 User: "Pause what's playing"
-Assistant: *uses press_key("Pause")*
+Assistant: *uses press_key("Play")*
+
+User: "Search for The Office"
+Assistant: *uses press_key("Search"), then type_text("The Office")*
 ```
 
 ## Learn More
@@ -233,7 +235,7 @@ Assistant: *uses press_key("Pause")*
 ## Troubleshooting
 
 - **Connection Failed**: Ensure your TV and computer are on the same network and the TV's IP address is correct
-- **Control Not Working**: Verify that "Control by mobile apps" is enabled in your TV settings
+- **Control Not Working / HTTP 403**: Verify that "Control by mobile apps" > "Network access" is set to Default or Permissive. "Limited" only allows commands from the same device, and "Disabled" blocks everything.
 - **App Not Launching**: Check that the app is installed on your TV using `list_apps()`
 - **Environment Variable**: `HOST_IP` is optional — if omitted, auto-discovery runs at startup. Set it explicitly if discovery is slow or unreliable on your network.
 
