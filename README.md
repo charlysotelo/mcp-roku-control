@@ -251,4 +251,4 @@ Without this rule, SSDP M-SEARCH responses are silently blocked by Windows Firew
 
 ## License
 
-MIT
+MIT. See [LICENSE](LICENSE).
